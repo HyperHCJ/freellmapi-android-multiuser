@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -16,12 +17,34 @@ const DB_PATH = path.resolve(__dirname, '../../data/freeapi.db');
 const runtimeRequire = createRequire(import.meta.url);
 
 let db: Db;
+const userDbStorage = new AsyncLocalStorage<Db>();
+const userDbs = new Map<number, Db>();
 
 export function getDb(): Db {
+  const scoped = userDbStorage.getStore();
+  if (scoped) return scoped;
   if (!db) {
     throw new Error('Database not initialized. Call initDb() or connectDb() first.');
   }
   return db;
+}
+
+export function getUserDb(userId: number): Db {
+  const existing = userDbs.get(userId);
+  if (existing) return existing;
+
+  const usersDir = path.join(path.dirname(getDefaultDbPath()), 'users');
+  fs.mkdirSync(usersDir, { recursive: true });
+  const userDbPath = path.join(usersDir, `${userId}.db`);
+  const userDb = defaultDbFactory()(userDbPath);
+  userDb.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  runMigrationsSync(userDb);
+  userDbs.set(userId, userDb);
+  return userDb;
+}
+
+export function runWithUserDb<T>(userId: number, fn: () => T): T {
+  return userDbStorage.run(getUserDb(userId), fn);
 }
 
 export function getDefaultDbPath(): string {

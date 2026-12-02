@@ -120,8 +120,9 @@ function AuthForm({
   const [busy, setBusy] = useState(false)
   const [attempted, setAttempted] = useState(false)
   const [showForgot, setShowForgot] = useState(false)
+  const [localMode, setLocalMode] = useState<'setup' | 'login'>(mode)
 
-  const isSetup = mode === 'setup'
+  const isSetup = localMode === 'setup'
   const showSso = Boolean(oidc?.enabled && (!isSetup || oidc.canAutoProvision))
   const hidePasswordForm = Boolean(showSso && oidc?.passwordLoginDisabled && (!isSetup || oidc.canAutoProvision))
 
@@ -296,6 +297,17 @@ function AuthForm({
                 {t('auth.forgotPassword')}
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                setLocalMode(isSetup ? 'login' : 'setup')
+                setError('')
+                setAttempted(false)
+              }}
+              className="mt-2 w-full text-center text-xs text-muted-foreground hover:text-foreground transition-colors"
+            >
+              {isSetup ? t('auth.signIn') : t('auth.createAccount')}
+            </button>
           </>
         )}
       </div>

@@ -339,39 +339,21 @@ authRouter.post('/desktop-session', (req: Request, res: Response) => {
   res.json({ token: desktopSessionToken() });
 });
 
-// First-run account creation. Only allowed while there are zero users, so it
-// can't be used to add accounts once the dashboard is claimed.
+// Open account creation: anyone can create an account.
 authRouter.post('/setup', (req: Request, res: Response) => {
-  if (userCount() > 0) {
-    clearSetupCode();
-    res.status(409).json({ error: { message: 'Setup already completed. Use login instead.', type: 'setup_complete' } });
-    return;
-  }
-
-  // Local/desktop first-run stays frictionless: a browser on this machine can
-  // claim the dashboard without any code. A remote caller must present the
-  // one-time setup code logged at boot, so an exposed fresh install can't be
-  // claimed by a stranger who finds it first.
-  if (!isLoopbackRemote(req) && !setupCodeMatches((req.body ?? {}).setupCode)) {
-    res.status(403).json({
-      error: {
-        message: 'A setup code is required to create the first account from a remote device. ' +
-          'Check the server logs for the code, or open the dashboard from a browser on the machine running FreeLLMAPI.',
-        type: 'setup_code_required',
-      },
-    });
-    return;
-  }
-
   const parsed = signupSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: { message: parsed.error.issues.map(e => e.message).join(', ') } });
     return;
   }
-  const user = createUser(parsed.data.email, parsed.data.password);
-  clearSetupCode(); // one-time: the dashboard is now claimed
-  const token = createSession(user.userId);
-  res.status(201).json({ token, email: user.email });
+  try {
+    const user = createUser(parsed.data.email, parsed.data.password);
+    clearSetupCode();
+    const token = createSession(user.userId);
+    res.status(201).json({ token, email: user.email });
+  } catch (err: any) {
+    res.status(409).json({ error: { message: err?.message || 'Account already exists with this email.' } });
+  }
 });
 
 authRouter.post('/login', (req: Request, res: Response) => {
